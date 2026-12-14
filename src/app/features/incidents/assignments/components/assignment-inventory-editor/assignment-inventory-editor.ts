@@ -120,7 +120,7 @@ export class AssignmentInventoryEditor {
   ];
   readonly choices = signal<Partial<Record<ReferenceKey, Choice>>>({});
   readonly form = this.fb.nonNullable.group({
-    deliveryId: ['', optionalId],
+    deliveryId: ['', [Validators.required, ...optionalId]],
     docuOrder: ['', Validators.maxLength(50)],
     tpClient: ['', Validators.maxLength(30)],
     rack: [''],
@@ -297,8 +297,13 @@ export class AssignmentInventoryEditor {
   }
   save() {
     if (this.saving()) return;
+    this.pending = null;
     this.form.markAllAsTouched();
     this.error.set('');
+    if (this.form.controls.deliveryId.hasError('required')) {
+      this.error.set('A Delivery ID is required to update this assignment.');
+      return;
+    }
     if (this.form.invalid) {
       this.error.set('Review the highlighted fields. IDs must be positive whole numbers.');
       return;
