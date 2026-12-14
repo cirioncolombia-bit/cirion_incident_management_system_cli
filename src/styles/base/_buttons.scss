@@ -26,7 +26,7 @@
       .delivery-detail__edit,
       .delivery-detail__secondary-action,
       .delivery-detail-empty__action
-    ):hover:not(:disabled):not([aria-disabled='true']):not(.app-header__user) {
+    ):hover:not(:disabled):not([aria-disabled='true']):not(.app-header__user):not(.login__forgot):not(.login__password-reveal) {
     background: var(--cims-color-accent) !important;
     border-color: var(--cims-color-accent) !important;
     color: #fff !important;

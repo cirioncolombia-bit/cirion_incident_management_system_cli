@@ -291,7 +291,7 @@
 
 .login__form .login__forgot:hover {
   background: transparent;
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 .login__password-help {
@@ -355,6 +355,10 @@
     width: 1.25rem;
     height: 1.25rem;
     pointer-events: none;
+  }
+
+  &:hover {
+    background: transparent;
   }
 
   &:focus-visible {
