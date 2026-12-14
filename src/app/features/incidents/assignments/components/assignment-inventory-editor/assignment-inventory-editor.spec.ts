@@ -9,7 +9,7 @@ import {
 import { AssignmentInventoryEditor } from './assignment-inventory-editor';
 
 const body: AssignmentInventoryWrite = {
-  deliveryId: null,
+  deliveryId: 128,
   docuOrder: 'DKO-42',
   tpClient: 'TP-17',
   rack: 'Rack A',
@@ -84,30 +84,35 @@ describe('Assignment inventory editor', () => {
       expect(element.textContent).not.toContain('Look up');
       component.save();
       expect(api.updateInventory).not.toHaveBeenCalled();
+      if (deliveryId === null) {
+        component.confirmSave();
+        expect(api.updateInventory).not.toHaveBeenCalled();
+        expect(component.error()).toContain('Delivery ID is required');
+        component.form.controls.deliveryId.setValue('128');
+        component.save();
+      }
       component.confirmSave();
-      expect(api.updateInventory).toHaveBeenCalledExactlyOnceWith(42, { ...body, deliveryId });
+      expect(api.updateInventory).toHaveBeenCalledExactlyOnceWith(42, body);
     });
   }
-  it('allows clearing the linked Delivery without discarding other assignment values', () => {
-    const { component, api } = setup({ ...record, deliveryId: 128 });
-    component.form.controls.deliveryId.setValue('');
-    component.form.controls.rack.setValue('New rack');
-    component.save();
-    component.confirmSave();
-    expect(api.updateInventory).toHaveBeenCalledWith(42, { ...body, rack: 'New rack' });
-  });
-  it('handles an empty native number input as null rather than zero', () => {
-    const { component, api } = setup({ ...record, deliveryId: 128 });
-    component.form.controls.deliveryId.setValue(null as unknown as string);
-    component.save();
-    component.confirmSave();
-    expect(api.updateInventory).toHaveBeenCalledWith(42, body);
-  });
+  for (const empty of ['', null]) {
+    it(`blocks saving when Delivery ID is cleared to ${JSON.stringify(empty)}`, () => {
+      const { component, api } = setup({ ...record, deliveryId: 128 });
+      component.form.controls.deliveryId.setValue(empty as unknown as string);
+      component.form.controls.rack.setValue('New rack');
+      component.save(); component.confirmSave();
+      expect(api.updateInventory).not.toHaveBeenCalled();
+      expect(component.error()).toContain('Delivery ID is required');
+      expect(component.form.controls.rack.value).toBe('New rack');
+      expect(component.confirmation.nativeElement.showModal).not.toHaveBeenCalled();
+    });
+  }
   it('retains nullable fields and does not invent a port, status or equipment', () => {
     const empty = {
       ...body,
       ...Object.fromEntries(Object.keys(body).map((key) => [key, null])),
     } as AssignmentInventoryWrite;
+    empty.deliveryId = 128;
     const { component, api } = setup({ ...record, ...empty, gcoId: null as unknown as number });
     component.save();
     component.confirmSave();

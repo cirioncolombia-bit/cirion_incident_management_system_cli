@@ -70,8 +70,8 @@ describe('Assignments API contracts', () => {
     expect(r.request.params.get('Search')).toBe('North');
     r.flush({ data: [] });
   });
-  it('updates an assignment using its own ID with nullable DeliveryId and inventory references', () => {
-    const body = { deliveryId: null, cityId: 1, nodeId: 2, rack: 'Rack A' } as any;
+  it('updates an assignment using its own ID and an associated Delivery', () => {
+    const body = { deliveryId: 128, cityId: 1, nodeId: 2, rack: 'Rack A' } as any;
     api.updateInventory(42, body).subscribe();
     const r = http.expectOne(`${base}/42`);
     expect(r.request.method).toBe('PUT');
