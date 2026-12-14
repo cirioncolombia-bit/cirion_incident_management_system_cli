@@ -48,6 +48,8 @@ describe('Assignments workflow', () => {
         of({ rows: [{ id: 12, name: 'Equipment A' }], page: 1, totalPages: 1, totalCount: 1 }),
       ),
       detail: vi.fn(),
+      inventoryOptions: vi.fn(() => of([])),
+      updateInventory: vi.fn(() => of(7)),
       delivery: vi.fn(() => of(delivery)),
       fiberTrays: vi.fn(() =>
         of([
@@ -480,6 +482,24 @@ describe('Assignments workflow', () => {
     expect(component.fiberTrays()).toEqual([]);
     expect(component.traysBusy()).toBe(false);
   });
+  for (const deliveryId of [null, 128]) {
+    it(`opens the editor by assignment ID without a Delivery lookup (${deliveryId})`, () => {
+      const { api, params, fixture } = setup();
+      api.detail.mockReturnValue(of({ ...listRow(), id: 42, deliveryId,
+        cityId: 1, nodeId: 2, cableId: null, conduitId: null, fiberColorId: null,
+        fiberTrayId: 4, ftPlexPortId: 10, statusId: 5, technologyId: null,
+        equipmentId: null, equipmentPortId: null, fiberTrayPiId: null,
+        fiberTrayPiPortId: null, clientId: null, docuOrder: 'DOCU-42', tpClient: 'TP', rack: 'A' }));
+      params.next(convertToParamMap({ id: '42', edit: '1' }));
+      fixture.detectChanges();
+      expect(api.detail).toHaveBeenCalledWith(42);
+      expect(api.delivery).not.toHaveBeenCalled();
+      expect(fixture.nativeElement.querySelector('app-assignment-inventory-editor')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('input[formcontrolname="deliveryId"]').value).toBe(deliveryId === null ? '' : '128');
+      expect(fixture.nativeElement.querySelector('input[formcontrolname="docuOrder"]').value).toBe('DOCU-42');
+      expect(fixture.nativeElement.querySelector('app-assignment-inventory-editor').textContent).not.toContain('Look up');
+    });
+  }
   it('restores the selected FiberTray and port when editing', () => {
     const { component } = setup();
     component.form.controls.deliveryId.setValue('128');

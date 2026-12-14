@@ -1,0 +1,135 @@
+<form [formGroup]="form" (ngSubmit)="save()" class="inventory-editor">
+  <fieldset [disabled]="saving()">
+    <legend class="visually-hidden">Edit assignment</legend>
+    <section class="panel">
+      <h2>Assignment #{{ assignment().id }}</h2>
+      <p class="help">These are the assignment's saved values. Delivery ID is optional.</p>
+      <div class="fields">
+        <label
+          >Delivery ID<input
+            type="number"
+            min="1"
+            max="2147483647"
+            step="1"
+            formControlName="deliveryId"
+            placeholder="No linked Delivery"
+        /></label>
+        <label
+          >WorkOrder / DKO<input type="text" formControlName="docuOrder" maxlength="50"
+        /></label>
+        <label>TP Client<input type="text" formControlName="tpClient" maxlength="30" /></label>
+        <label>Rack<input type="text" formControlName="rack" /></label>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Location and inventory</h2>
+      <div class="fields">
+        @for (field of fields; track field.key) {
+          <div class="reference-field">
+            <label [for]="'assignment-' + field.key">{{ field.label }}</label>
+            <select
+              [id]="'assignment-' + field.key"
+              [formControlName]="field.key"
+              (change)="change(field)"
+              [attr.aria-invalid]="
+                form.controls[field.key].touched && form.controls[field.key].invalid
+              "
+            >
+              <option value="">Not assigned</option>
+              @if (form.controls[field.key].value && !inPage(field)) {
+                <option [value]="form.controls[field.key].value">{{ selectedLabel(field) }}</option>
+              }
+              @for (row of choices()[field.key]?.rows ?? []; track row.id) {
+                <option [value]="row.id">{{ row.name }} (ID {{ row.id }})</option>
+              }
+            </select>
+            @if (choices()[field.key]; as choice) {
+              @if (choice.busy) {
+                <small role="status">Loading options…</small>
+              }
+              @if (choice.error) {
+                <small role="alert">{{ choice.error }}</small>
+                <button type="button" (click)="loadOptions(field, choice.page, choice.search)">
+                  Retry
+                </button>
+              }
+              <details>
+                <summary>Find {{ field.label }} options</summary>
+                <div class="lookup-search">
+                  <input
+                    #lookup
+                    type="search"
+                    [attr.aria-label]="'Search ' + field.label"
+                    [value]="choice.search"
+                    maxlength="200"
+                    (keydown.enter)="$event.preventDefault(); loadOptions(field, 1, lookup.value)"
+                  />
+                  <button
+                    class="cims-filter-action cims-filter-action--search"
+                    type="button"
+                    [disabled]="choice.busy"
+                    (click)="loadOptions(field, 1, lookup.value)"
+                  >
+                    Search
+                  </button>
+                </div>
+                @if (choice.page > 1 || choice.more) {
+                  <div class="pagination">
+                    <button
+                      type="button"
+                      [disabled]="choice.busy || choice.page <= 1"
+                      (click)="loadOptions(field, choice.page - 1, choice.search)"
+                    >
+                      Previous
+                    </button>
+                    <span>Page {{ choice.page }}</span>
+                    <button
+                      type="button"
+                      [disabled]="choice.busy || !choice.more"
+                      (click)="loadOptions(field, choice.page + 1, choice.search)"
+                    >
+                      Next
+                    </button>
+                  </div>
+                }
+              </details>
+            }
+          </div>
+        }
+      </div>
+    </section>
+    <section class="panel metadata" aria-label="Assignment dates">
+      <p>Created: {{ assignment().createAt | date: 'medium' }}</p>
+      <p>Updated: {{ (assignment().updatedAt | date: 'medium') || 'No updates' }}</p>
+    </section>
+    @if (form.invalid && form.touched) {
+      <p class="error" role="alert">
+        Review IDs, WorkOrder / DKO (up to 50 characters), and TP Client (up to 30 characters).
+      </p>
+    }
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    <div class="actions">
+      <button class="primary" type="submit">{{ saving() ? 'Saving…' : 'Save assignment' }}</button>
+      <button type="button" (click)="cancelled.emit()">Cancel</button>
+    </div>
+  </fieldset>
+</form>
+<dialog
+  #confirmation
+  aria-labelledby="inventory-save-title"
+  (cancel)="saving() ? $event.preventDefault() : cancelSave()"
+>
+  <h2 id="inventory-save-title">Save assignment #{{ assignment().id }}?</h2>
+  <p>The assignment will be updated using its own ID. Delivery ID may remain empty.</p>
+  @if (saving()) {
+    <p role="status">Saving assignment…</p>
+  }
+  <div class="actions">
+    <button type="button" class="primary" [disabled]="saving()" (click)="confirmSave()">
+      Confirm save
+    </button>
+    <button type="button" [disabled]="saving()" (click)="cancelSave()">Cancel</button>
+  </div>
+</dialog>

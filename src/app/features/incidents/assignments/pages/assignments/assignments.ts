@@ -1,3 +1,4 @@
+import { AssignmentInventoryEditor } from '../../components/assignment-inventory-editor/assignment-inventory-editor';
 import { Component, DestroyRef, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -24,7 +25,7 @@ interface FilterChoice {
 }
 @Component({
   selector: 'app-assignments',
-  imports: [ReactiveFormsModule, DatePipe],
+  imports: [ReactiveFormsModule, DatePipe, AssignmentInventoryEditor],
   templateUrl: './assignments.html',
   styleUrl: './assignments.scss',
 })
@@ -312,7 +313,7 @@ export class Assignments {
     const id = this.id();
     if (id !== null && (!Number.isSafeInteger(id) || id <= 0)) return;
     this.error.set('');
-    if (this.statuses().length === 0) this.loadOptions();
+    if (this.statuses().length === 0 && !(id !== null && this.mode() === 'form')) this.loadOptions();
     if (id !== null) this.loadDetail(id);
     else if (this.mode() === 'list') {
       if (!this.filterChoicesLoaded) {
@@ -405,15 +406,18 @@ export class Assignments {
         next: (a) => {
           if (v !== this.routeVersion) return;
           this.detail.set(a);
-          if (this.mode() === 'form' && a.deliveryId !== null) {
-            this.form.controls.deliveryId.setValue(String(a.deliveryId));
-            this.lookup(a);
-          }
+
         },
         error: (e) => {
           if (v === this.routeVersion) this.error.set(this.message(e));
         },
       });
+  }
+  inventorySaved(id: number) {
+    this.notice.set('Assignment updated successfully.');
+    this.mode.set('detail');
+    this.loadDetail(id);
+    this.go({ id });
   }
   deliveryChanged() {
     this.lookupError.set('');
