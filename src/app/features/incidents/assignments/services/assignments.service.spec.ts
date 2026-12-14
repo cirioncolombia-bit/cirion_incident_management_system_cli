@@ -61,7 +61,25 @@ describe('Assignments API contracts', () => {
     expect(r.request.params.has('NodeId')).toBe(false);
     r.flush({ rows: [] });
   });
-  it('looks up Delivery using its ID', () => {
+  it('loads inventory choices without requiring a Delivery', () => {
+    api.inventoryOptions('Nodes', { cityId: 1, deliveryId: null }, 2, 'North').subscribe();
+    const r = http.expectOne(req => req.url === `${base}/inventory-options/Nodes`);
+    expect(r.request.params.get('CityId')).toBe('1');
+    expect(r.request.params.has('DeliveryId')).toBe(false);
+    expect(r.request.params.get('Page')).toBe('2');
+    expect(r.request.params.get('Search')).toBe('North');
+    r.flush({ data: [] });
+  });
+  it('updates an assignment using its own ID with nullable DeliveryId and inventory references', () => {
+    const body = { deliveryId: null, cityId: 1, nodeId: 2, rack: 'Rack A' } as any;
+    api.updateInventory(42, body).subscribe();
+    const r = http.expectOne(`${base}/42`);
+    expect(r.request.method).toBe('PUT');
+    expect(r.request.body).toEqual(body);
+    expect(r.request.body).not.toHaveProperty('portId');
+    r.flush({ data: 42 });
+  });
+  it('looks up Delivery using its ID' , () => {
     api.delivery(128).subscribe();
     http.expectOne(`${base}/deliveries/128`).flush({ data: {} });
   });

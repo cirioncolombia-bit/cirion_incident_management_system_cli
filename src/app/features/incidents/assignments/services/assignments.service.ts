@@ -51,6 +51,23 @@ export interface PortOption {
   rowVersion: string;
 }
 export interface Assignment {
+  cityId?: number | null;
+  nodeId?: number | null;
+  cableId?: number | null;
+  conduitId?: number | null;
+  fiberColorId?: number | null;
+  fiberTrayId?: number | null;
+  ftPlexPortId?: number | null;
+  statusId?: number | null;
+  technologyId?: number | null;
+  equipmentId?: number | null;
+  equipmentPortId?: number | null;
+  fiberTrayPiId?: number | null;
+  fiberTrayPiPortId?: number | null;
+  clientId?: number | null;
+  docuOrder?: string | null;
+  tpClient?: string | null;
+  rack?: string | null;
   id: number;
   deliveryId: number | null;
   workOrderId: string | null;
@@ -79,6 +96,27 @@ export interface AssignmentWrite {
   portVersion: string;
   rowVersion?: string;
 }
+export interface AssignmentInventoryWrite {
+  deliveryId: number | null;
+  cityId: number | null;
+  nodeId: number | null;
+  cableId: number | null;
+  gcoId: number | null;
+  conduitId: number | null;
+  fiberColorId: number | null;
+  fiberTrayId: number | null;
+  ftPlexPortId: number | null;
+  statusId: number | null;
+  technologyId: number | null;
+  equipmentId: number | null;
+  equipmentPortId: number | null;
+  fiberTrayPiId: number | null;
+  fiberTrayPiPortId: number | null;
+  clientId: number | null;
+  docuOrder: string | null;
+  tpClient: string | null;
+  rack: string | null;
+}
 @Injectable({ providedIn: 'root' })
 export class AssignmentsService {
   private readonly http = inject(HttpClient);
@@ -88,13 +126,21 @@ export class AssignmentsService {
       .get<{ data: { permissions: string[] } }>(`${environment.apiUrl}/api/Auth/me`)
       .pipe(map((r) => r.data));
   }
-  private params(filters: AssignmentListFilters) {
+  private params(filters: object) {
     let params = new HttpParams();
     for (const [key, value] of Object.entries(filters)) {
       if (value !== null && value !== undefined && String(value).trim())
         params = params.set(key[0].toUpperCase() + key.slice(1), String(value).trim());
     }
     return params;
+  }
+  inventoryOptions(resource: string, filters: Partial<AssignmentInventoryWrite>, page = 1, search = '') {
+    return this.http.get<{ data: Option[] }>(`${this.base}/inventory-options/${resource}`, {
+      params: this.params(filters).set('Page', page).set('PageSize', 50).set('Search', search),
+    }).pipe(map(r => r.data));
+  }
+  updateInventory(id: number, body: AssignmentInventoryWrite) {
+    return this.http.put<{ data: number }>(`${this.base}/${id}`, body).pipe(map(r => r.data));
   }
   filterOptions(resource: string, filters: AssignmentListFilters, page = 1) {
     return this.http

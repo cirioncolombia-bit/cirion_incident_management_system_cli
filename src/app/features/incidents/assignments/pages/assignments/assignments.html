@@ -21,7 +21,9 @@
         {{
           mode() === 'list'
             ? 'View and manage ports linked to your deliveries.'
-            : 'Link the service to a port and review its configuration.'
+            : mode() === 'form' && id() !== null
+              ? 'Review and edit the saved assignment. Delivery ID is optional.'
+              : 'Link the service to a port and review its configuration.'
         }}
       </p>
     </div>
@@ -354,6 +356,15 @@
     @if (mode() === 'form') {
       @if (!canWrite()) {
         <p class="panel">Your account can only view assignments.</p>
+      } @else if (id() !== null) {
+        @if (detail(); as assignment) {
+          <app-assignment-inventory-editor
+            [assignment]="assignment"
+            (busyChange)="saving.set($event)"
+            (saved)="inventorySaved($event)"
+            (cancelled)="go({ id: id() })"
+          />
+        }
       } @else {
         <form [formGroup]="form" (ngSubmit)="save()" class="assignment-form">
           <fieldset [disabled]="saving()">
