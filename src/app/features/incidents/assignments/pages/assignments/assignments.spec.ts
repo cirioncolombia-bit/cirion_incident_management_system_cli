@@ -48,7 +48,7 @@ describe('Assignments workflow', () => {
         of({ rows: [{ id: 12, name: 'Equipment A' }], page: 1, totalPages: 1, totalCount: 1 }),
       ),
       detail: vi.fn(),
-      inventoryOptions: vi.fn(() => of([])),
+      inventoryOptions: vi.fn(() => of([{ id: 12, name: 'Equipment A' }])),
       updateInventory: vi.fn(() => of(7)),
       delivery: vi.fn(() => of(delivery)),
       fiberTrays: vi.fn(() =>
@@ -317,65 +317,98 @@ describe('Assignments workflow', () => {
   it('clears port and equipment when the Delivery or GCO changes', () => {
     const { component } = setup();
     choose(component);
-    component.form.controls.equipmentName.setValue('Equipo');
+    component.form.controls.equipmentId.setValue('12');
     component.gcoChanged();
     expect(component.selectedPort()).toBeNull();
-    expect(component.form.controls.equipmentName.value).toBe('');
+    expect(component.form.controls.equipmentId.value).toBe('');
     component.deliveryChanged();
     expect(component.delivery()).toBeNull();
   });
   it('requires equipment for occupied ports before confirmation, and removes that requirement for other states', () => {
     const { component, api } = setup();
     choose(component);
-    component.form.patchValue({ statusId: '7', equipmentName: '   ' });
+    component.form.patchValue({ statusId: '7', equipmentId: '' });
     component.save();
-    expect(component.form.controls.equipmentName.hasError('required')).toBe(true);
+    expect(component.form.controls.equipmentId.hasError('required')).toBe(true);
     expect(component.saveConfirmation.nativeElement.showModal).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
-    component.form.controls.equipmentName.setValue('New equipment');
+    component.form.controls.equipmentId.setValue('12');
     component.save();
     component.confirmSave();
     expect(api.save).toHaveBeenCalledWith(
       null,
-      expect.objectContaining({ statusId: 7, equipmentName: 'New equipment' }),
+      expect.objectContaining({ statusId: 7, equipmentId: 12 }),
     );
-    component.form.patchValue({ statusId: '5', equipmentName: '' });
-    expect(component.form.controls.equipmentName.valid).toBe(true);
+    component.form.patchValue({ statusId: '5', equipmentId: '' });
+    expect(component.form.controls.equipmentId.valid).toBe(true);
   });
-  it('loads equipment for the selected FiberTray and allows choosing a suggestion', () => {
+  it('loads GCO equipment once, independently of the selected FiberTray', () => {
     const { component, api } = setup();
     choose(component);
-    component.openEquipment();
-    expect(api.equipment).toHaveBeenCalledWith(128, 3, 4, '');
-    component.chooseEquipment({ id: 12, name: 'Equipment A' });
-    expect(component.form.controls.equipmentName.value).toBe('Equipment A');
-    expect(component.equipmentOpen()).toBe(false);
+    expect(api.inventoryOptions).toHaveBeenCalledWith(
+      'Equipment',
+      { cityId: 1, nodeId: 2, gcoId: 3 },
+      1,
+    );
+    expect(api.inventoryOptions).toHaveBeenCalledTimes(1);
+    component.form.controls.equipmentId.setValue('12');
     component.form.controls.fiberTrayId.setValue('8');
     component.trayChanged();
-    expect(component.form.controls.equipmentName.value).toBe('');
-    expect(component.equipmentOptions()).toEqual([]);
+    expect(component.equipmentOptions()).toEqual([{ id: 12, name: 'Equipment A' }]);
+    expect(api.inventoryOptions).toHaveBeenCalledTimes(1);
   });
-  it('ignores equipment suggestions returned for a previous FiberTray', () => {
+  it('cancels obsolete equipment requests when the GCO changes', () => {
     const { component, api } = setup();
+    const pending = new Subject<{ id: number; name: string }[]>();
+    api.inventoryOptions.mockReturnValue(pending);
     choose(component);
-    const pending = new Subject<{
-      rows: { id: number; name: string }[];
-      page: number;
-      totalPages: number;
-      totalCount: number;
-    }>();
-    api.equipment.mockReturnValue(pending);
-    component.openEquipment();
-    component.form.controls.fiberTrayId.setValue('8');
-    component.trayChanged();
-    pending.next({
-      rows: [{ id: 99, name: 'Old tray equipment' }],
-      page: 1,
-      totalPages: 1,
-      totalCount: 1,
-    });
-    pending.complete();
+    expect(pending.observed).toBe(true);
+    component.form.controls.gcoId.setValue('');
+    component.gcoChanged();
+    expect(pending.observed).toBe(false);
+    pending.next([{ id: 99, name: 'Old equipment' }]);
     expect(component.equipmentOptions()).toEqual([]);
+    expect(component.equipmentBusy()).toBe(false);
+  });
+  it('renders a native equipment dropdown and saves its selected ID', () => {
+    const { component, fixture, params, api } = setup();
+    params.next(convertToParamMap({ new: '1' }));
+    choose(component);
+    fixture.detectChanges();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#assignment-equipment');
+    expect(select.tagName).toBe('SELECT');
+    expect(select.options[1].textContent?.trim()).toBe('Equipment A');
+    select.value = '12';
+    select.dispatchEvent(new Event('change'));
+    component.save();
+    component.confirmSave();
+    expect(api.save).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({ equipmentId: 12, gcoId: 3 }),
+    );
+  });
+  it('loads additional equipment pages and keeps the selected equipment', () => {
+    const { component, api } = setup();
+    api.inventoryOptions.mockReturnValue(
+      of(Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: 'Equipment ' + i }))),
+    );
+    choose(component);
+    component.form.controls.equipmentId.setValue('12');
+    api.inventoryOptions.mockReturnValue(of([{ id: 51, name: 'Equipment 51' }]));
+    component.loadEquipment(true);
+    expect(component.equipmentOptions()).toHaveLength(51);
+    expect(component.form.controls.equipmentId.value).toBe('12');
+    expect(component.equipmentMore()).toBe(false);
+  });
+  it('shows an error and retries equipment loading', () => {
+    const { component, api } = setup();
+    api.inventoryOptions.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    choose(component);
+    expect(component.equipmentError()).toBeTruthy();
+    api.inventoryOptions.mockReturnValue(of([{ id: 12, name: 'Equipment A' }]));
+    component.loadEquipment();
+    expect(component.equipmentError()).toBe('');
+    expect(component.equipmentOptions()).toHaveLength(1);
   });
   it('requires confirmation and cancels without sending a request', () => {
     const { component, api } = setup();
@@ -396,14 +429,18 @@ describe('Assignments workflow', () => {
   it('sends the selected port and version with requested status and equipment', () => {
     const { component, api } = setup();
     choose(component);
-    component.form.patchValue({ statusId: '6', equipmentName: ' Equipo nuevo ' });
+    component.form.patchValue({ statusId: '6', equipmentId: '12' });
     component.save();
     component.confirmSave();
     expect(api.save).toHaveBeenCalledWith(null, {
       deliveryId: 128,
       portId: 10,
       statusId: 6,
-      equipmentName: 'Equipo nuevo',
+      equipmentId: 12,
+      cityId: 1,
+      nodeId: 2,
+      gcoId: 3,
+      fiberTrayId: 4,
       portVersion: port.rowVersion,
     });
   });
@@ -412,7 +449,7 @@ describe('Assignments workflow', () => {
     choose(component);
     component.save();
     component.confirmSave();
-    expect(api.save).toHaveBeenCalledWith(null, expect.objectContaining({ equipmentName: null }));
+    expect(api.save).toHaveBeenCalledWith(null, expect.objectContaining({ equipmentId: null }));
   });
   it('prevents duplicate saves while the first request is pending', () => {
     const { component, api } = setup();
@@ -485,19 +522,44 @@ describe('Assignments workflow', () => {
   for (const deliveryId of [null, 128]) {
     it(`opens the editor by assignment ID without a Delivery lookup (${deliveryId})`, () => {
       const { api, params, fixture } = setup();
-      api.detail.mockReturnValue(of({ ...listRow(), id: 42, deliveryId,
-        cityId: 1, nodeId: 2, cableId: null, conduitId: null, fiberColorId: null,
-        fiberTrayId: 4, ftPlexPortId: 10, statusId: 5, technologyId: null,
-        equipmentId: null, equipmentPortId: null, fiberTrayPiId: null,
-        fiberTrayPiPortId: null, clientId: null, docuOrder: 'DOCU-42', tpClient: 'TP', rack: 'A' }));
+      api.detail.mockReturnValue(
+        of({
+          ...listRow(),
+          id: 42,
+          deliveryId,
+          cityId: 1,
+          nodeId: 2,
+          cableId: null,
+          conduitId: null,
+          fiberColorId: null,
+          fiberTrayId: 4,
+          ftPlexPortId: 10,
+          statusId: 5,
+          technologyId: null,
+          equipmentId: null,
+          equipmentPortId: null,
+          fiberTrayPiId: null,
+          fiberTrayPiPortId: null,
+          clientId: null,
+          docuOrder: 'DOCU-42',
+          tpClient: 'TP',
+          rack: 'A',
+        }),
+      );
       params.next(convertToParamMap({ id: '42', edit: '1' }));
       fixture.detectChanges();
       expect(api.detail).toHaveBeenCalledWith(42);
       expect(api.delivery).not.toHaveBeenCalled();
       expect(fixture.nativeElement.querySelector('app-assignment-inventory-editor')).not.toBeNull();
-      expect(fixture.nativeElement.querySelector('input[formcontrolname="deliveryId"]').value).toBe(deliveryId === null ? '' : '128');
-      expect(fixture.nativeElement.querySelector('input[formcontrolname="docuOrder"]').value).toBe('DOCU-42');
-      expect(fixture.nativeElement.querySelector('app-assignment-inventory-editor').textContent).not.toContain('Look up');
+      expect(fixture.nativeElement.querySelector('input[formcontrolname="deliveryId"]').value).toBe(
+        deliveryId === null ? '' : '128',
+      );
+      expect(fixture.nativeElement.querySelector('input[formcontrolname="docuOrder"]').value).toBe(
+        'DOCU-42',
+      );
+      expect(
+        fixture.nativeElement.querySelector('app-assignment-inventory-editor').textContent,
+      ).not.toContain('Look up');
     });
   }
   it('restores the selected FiberTray and port when editing', () => {

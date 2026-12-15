@@ -5,7 +5,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { debounceTime, distinctUntilChanged, finalize } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 import {
   Assignment,
   AssignmentWrite,
@@ -57,7 +57,9 @@ export class Assignments {
   readonly delivery = signal<DeliveryLookup | null>(null);
   readonly statuses = signal<(Option & { requiresEquipment?: boolean })[]>([]);
   readonly equipmentOptions = signal<Option[]>([]);
-  readonly equipmentOpen = signal(false);
+  readonly equipmentMore = signal(false);
+  private equipmentPage = 0;
+  private equipmentRequest?: Subscription;
   readonly equipmentBusy = signal(false);
   readonly equipmentError = signal('');
   private equipmentVersion = 0;
@@ -211,10 +213,10 @@ export class Assignments {
     gcoId: ['', Validators.required],
     fiberTrayId: ['', Validators.required],
     statusId: ['', Validators.required],
-    equipmentName: [
+    equipmentId: [
       '',
       [
-        Validators.maxLength(100),
+        Validators.pattern(/^[1-9]\d*$/),
         (control: { value: string }) =>
           this.equipmentRequired() && !control.value.trim() ? { required: true } : null,
       ],
@@ -225,12 +227,7 @@ export class Assignments {
     this.form.controls.statusId.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe(() => {
-        this.form.controls.equipmentName.updateValueAndValidity({ emitEvent: false });
-      });
-    this.form.controls.equipmentName.valueChanges
-      .pipe(debounceTime(200), distinctUntilChanged(), takeUntilDestroyed(this.destroy))
-      .subscribe(() => {
-        if (this.equipmentOpen()) this.loadEquipment();
+        this.form.controls.equipmentId.updateValueAndValidity({ emitEvent: false });
       });
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe((p) => {
       this.routeVersion++;
@@ -294,7 +291,7 @@ export class Assignments {
       .subscribe({
         next: (o) => {
           this.statuses.set(o.statuses);
-          this.form.controls.equipmentName.updateValueAndValidity({ emitEvent: false });
+          this.form.controls.equipmentId.updateValueAndValidity({ emitEvent: false });
         },
         error: (e) => this.error.set(this.message(e)),
       });
@@ -313,7 +310,8 @@ export class Assignments {
     const id = this.id();
     if (id !== null && (!Number.isSafeInteger(id) || id <= 0)) return;
     this.error.set('');
-    if (this.statuses().length === 0 && !(id !== null && this.mode() === 'form')) this.loadOptions();
+    if (this.statuses().length === 0 && !(id !== null && this.mode() === 'form'))
+      this.loadOptions();
     if (id !== null) this.loadDetail(id);
     else if (this.mode() === 'list') {
       if (!this.filterChoicesLoaded) {
@@ -323,7 +321,7 @@ export class Assignments {
       if (this.hasSearched()) this.loadList();
     } else if (this.delivery() && this.form.controls.gcoId.value) {
       this.selectedPort.set(null);
-      this.form.patchValue({ statusId: '', equipmentName: '' });
+      this.form.patchValue({ statusId: '', equipmentId: '' });
       this.loadPorts();
     } else if (this.form.controls.deliveryId.valid) this.lookup();
   }
@@ -406,7 +404,6 @@ export class Assignments {
         next: (a) => {
           if (v !== this.routeVersion) return;
           this.detail.set(a);
-
         },
         error: (e) => {
           if (v === this.routeVersion) this.error.set(this.message(e));
@@ -429,7 +426,7 @@ export class Assignments {
     this.selectedPort.set(null);
     this.ports.set([]);
     this.clearTrays();
-    this.form.patchValue({ gcoId: '', fiberTrayId: '', statusId: '', equipmentName: '' });
+    this.form.patchValue({ gcoId: '', fiberTrayId: '', statusId: '', equipmentId: '' });
   }
   lookup(existing?: Assignment) {
     if (this.saving() || this.form.controls.deliveryId.invalid) {
@@ -477,14 +474,14 @@ export class Assignments {
     this.statusFilter.reset();
   }
   private clearPorts() {
-    this.clearEquipment();
+    this.form.controls.equipmentId.reset();
     this.portsVersion++;
     this.portsBusy.set(false);
     this.selectedPort.set(null);
     this.ports.set([]);
     this.portPages.set(0);
     this.portError.set('');
-    this.form.patchValue({ statusId: '', equipmentName: '' });
+    this.form.patchValue({ statusId: '', equipmentId: '' });
     this.portPage.set(1);
   }
   loadTrays(existing?: PortOption) {
@@ -533,7 +530,10 @@ export class Assignments {
     this.form.controls.fiberTrayId.reset();
     this.selectedGco.set(Number(this.form.controls.gcoId.value) || null);
     this.portFilter.reset();
-    if (this.selectedGco()) this.loadTrays();
+    if (this.selectedGco()) {
+      this.loadTrays();
+      this.loadEquipment();
+    }
   }
   loadPorts() {
     const d = this.delivery(),
@@ -580,9 +580,12 @@ export class Assignments {
   }
   private clearEquipment() {
     this.equipmentVersion++;
-    this.equipmentOpen.set(false);
+    this.equipmentRequest?.unsubscribe();
+    this.form.controls.equipmentId.reset();
     this.equipmentBusy.set(false);
     this.equipmentOptions.set([]);
+    this.equipmentMore.set(false);
+    this.equipmentPage = 0;
     this.equipmentError.set('');
   }
   equipmentRequired() {
@@ -591,20 +594,25 @@ export class Assignments {
         ?.requiresEquipment === true
     );
   }
-  openEquipment() {
-    this.equipmentOpen.set(true);
-    this.loadEquipment();
-  }
-  loadEquipment() {
+  loadEquipment(append = false) {
     const delivery = this.delivery();
     const gcoId = Number(this.form.controls.gcoId.value);
-    const trayId = Number(this.form.controls.fiberTrayId.value);
-    if (!delivery || !gcoId || !trayId) return;
+    if (!delivery || !gcoId || (append && (this.equipmentBusy() || !this.equipmentMore()))) return;
+    const page = append ? this.equipmentPage + 1 : 1;
     const version = ++this.equipmentVersion;
+    this.equipmentRequest?.unsubscribe();
     this.equipmentBusy.set(true);
     this.equipmentError.set('');
-    this.api
-      .equipment(delivery.id, gcoId, trayId, this.form.controls.equipmentName.value.trim())
+    this.equipmentRequest = this.api
+      .inventoryOptions(
+        'Equipment',
+        {
+          cityId: delivery.cityId,
+          nodeId: delivery.nodeId,
+          gcoId,
+        },
+        page,
+      )
       .pipe(
         takeUntilDestroyed(this.destroy),
         finalize(() => {
@@ -612,22 +620,20 @@ export class Assignments {
         }),
       )
       .subscribe({
-        next: (page) => {
-          if (version === this.equipmentVersion) this.equipmentOptions.set(page.rows);
+        next: (rows) => {
+          if (version !== this.equipmentVersion) return;
+          this.equipmentOptions.set(append ? [...this.equipmentOptions(), ...rows] : rows);
+          this.equipmentPage = page;
+          this.equipmentMore.set(rows.length === 50);
         },
         error: () => {
-          if (version === this.equipmentVersion) {
-            this.equipmentOptions.set([]);
-            this.equipmentError.set(
-              'Equipment suggestions could not be loaded. You can still enter a name.',
-            );
-          }
+          if (version === this.equipmentVersion)
+            this.equipmentError.set('Equipment could not be loaded. Please try again.');
         },
       });
   }
-  chooseEquipment(option: Option) {
-    this.form.controls.equipmentName.setValue(option.name);
-    this.equipmentOpen.set(false);
+  selectedEquipmentName(id: number | null) {
+    return this.equipmentOptions().find((option) => option.id === id)?.name ?? 'No equipment';
   }
   portColor(description: string | null | undefined): string {
     const colors: Record<string, string> = {
@@ -676,7 +682,7 @@ export class Assignments {
     this.selectedPort.set(port);
     this.form.patchValue({
       statusId: String(port.statusId),
-      equipmentName: port.equipmentName ?? '',
+      equipmentId: '',
     });
   }
   hasStatus(id: number) {
@@ -689,12 +695,13 @@ export class Assignments {
       this.lookupBusy() ||
       this.portsBusy() ||
       this.traysBusy() ||
+      this.equipmentBusy() ||
       !this.canWrite()
     )
       return;
     this.form.markAllAsTouched();
     this.error.set('');
-    if (this.form.controls.equipmentName.hasError('required')) {
+    if (this.form.controls.equipmentId.hasError('required')) {
       this.error.set('Equipment is required for an occupied port.');
       return;
     }
@@ -714,11 +721,22 @@ export class Assignments {
       );
       return;
     }
+    if (
+      value.equipmentId &&
+      !this.equipmentOptions().some((e) => e.id === Number(value.equipmentId))
+    ) {
+      this.error.set('Select an available equipment for this GCO.');
+      return;
+    }
     const body: AssignmentWrite = {
       deliveryId: d.id,
       portId: port.id,
       statusId: Number(value.statusId),
-      equipmentName: value.equipmentName.trim() || null,
+      equipmentId: Number(value.equipmentId) || null,
+      cityId: d.cityId,
+      nodeId: d.nodeId,
+      gcoId: Number(value.gcoId),
+      fiberTrayId: Number(value.fiberTrayId),
       portVersion: port.rowVersion,
     };
     if (this.id() !== null) {

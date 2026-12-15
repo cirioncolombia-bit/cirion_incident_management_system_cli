@@ -106,8 +106,19 @@
           <p class="alert error" role="alert">{{ filterValidation() }}</p>
         }
         <div class="assignment-filter-actions">
-          <button type="submit" class="cims-filter-action cims-filter-action--search" [disabled]="loading()">Search</button>
-          <button class="cims-filter-action cims-filter-action--clear" type="button" (click)="clearFilters()" [disabled]="loading()">
+          <button
+            type="submit"
+            class="cims-filter-action cims-filter-action--search"
+            [disabled]="loading()"
+          >
+            Search
+          </button>
+          <button
+            class="cims-filter-action cims-filter-action--clear"
+            type="button"
+            (click)="clearFilters()"
+            [disabled]="loading()"
+          >
             Clear filters
           </button>
         </div>
@@ -489,7 +500,12 @@
                             (keydown.enter)="$event.preventDefault(); searchPorts()"
                             maxlength="200"
                             placeholder="Port, equipment or FiberTray" /></label
-                        ><button class="cims-filter-action cims-filter-action--search" type="button" (click)="searchPorts()" [disabled]="portsBusy()">
+                        ><button
+                          class="cims-filter-action cims-filter-action--search"
+                          type="button"
+                          (click)="searchPorts()"
+                          [disabled]="portsBusy()"
+                        >
                           Search
                         </button>
                       </div>
@@ -608,72 +624,54 @@
                         }
                       </select></label
                     >
-                    <div
-                      class="equipment-picker"
-                      (focusout)="
-                        !$any($event.currentTarget).contains($event.relatedTarget)
-                          ? equipmentOpen.set(false)
-                          : null
-                      "
-                    >
-                      <label for="assignment-equipment"
-                        >Equipment name
-                        @if (equipmentRequired()) {
-                          <span class="required-marker">*</span>
-                        }
-                      </label>
-                      <input
-                        id="assignment-equipment"
-                        formControlName="equipmentName"
-                        maxlength="100"
-                        autocomplete="off"
-                        placeholder="Search or enter equipment name"
-                        [attr.aria-required]="equipmentRequired()"
-                        [attr.aria-invalid]="
-                          form.controls.equipmentName.touched && form.controls.equipmentName.invalid
-                        "
-                        [class.invalid]="
-                          form.controls.equipmentName.touched && form.controls.equipmentName.invalid
-                        "
-                        aria-describedby="equipment-help equipment-validation"
-                        (focus)="openEquipment()"
-                        (input)="equipmentOpen.set(true)"
-                        (keydown.escape)="equipmentOpen.set(false); $event.stopPropagation()"
-                      />
-                      @if (equipmentOpen()) {
-                        <div class="equipment-suggestions" aria-label="Equipment suggestions">
-                          @if (equipmentBusy()) {
-                            <p role="status">Loading equipment…</p>
-                          } @else if (equipmentError()) {
-                            <p role="status">{{ equipmentError() }}</p>
-                          } @else {
-                            @for (equipment of equipmentOptions(); track equipment.id) {
-                              <button type="button" (click)="chooseEquipment(equipment)">
-                                {{ equipment.name }}
-                              </button>
-                            } @empty {
-                              <p>No matching equipment. Enter a new name if needed.</p>
-                            }
-                            @if (equipmentOptions().length === 20) {
-                              <p>Type more characters to narrow the results.</p>
-                            }
-                          }
-                        </div>
+                    <label for="assignment-equipment"
+                      >Equipment
+                      @if (equipmentRequired()) {
+                        <span class="required-marker">*</span>
                       }
-                    </div>
+                      <select
+                        id="assignment-equipment"
+                        formControlName="equipmentId"
+                        [attr.aria-required]="equipmentRequired()"
+                        [attr.aria-busy]="equipmentBusy()"
+                        aria-describedby="equipment-help equipment-validation"
+                      >
+                        <option value="">
+                          {{ equipmentBusy() ? 'Loading equipment…' : 'Select equipment' }}
+                        </option>
+                        @for (equipment of equipmentOptions(); track equipment.id) {
+                          <option [value]="equipment.id">{{ equipment.name }}</option>
+                        }
+                      </select>
+                    </label>
+                    @if (equipmentError()) {
+                      <p role="alert">{{ equipmentError() }}</p>
+                      <button type="button" (click)="loadEquipment(equipmentOptions().length > 0)">
+                        Retry
+                      </button>
+                    }
+                    @if (equipmentMore()) {
+                      <button
+                        type="button"
+                        [disabled]="equipmentBusy()"
+                        (click)="loadEquipment(true)"
+                      >
+                        Load more equipment
+                      </button>
+                    }
+                    @if (!equipmentBusy() && !equipmentError() && !equipmentOptions().length) {
+                      <p role="status">No active equipment available for this GCO.</p>
+                    }
                     <p id="equipment-validation" class="equipment-validation" role="alert">
                       @if (
-                        form.controls.equipmentName.touched &&
-                        form.controls.equipmentName.hasError('required')
+                        form.controls.equipmentId.touched &&
+                        form.controls.equipmentId.hasError('required')
                       ) {
                         Equipment is required for an occupied port.
                       }
                     </p>
                     <p class="help" id="equipment-help">
-                      Choose an existing equipment name or enter a new one. Equipment is required
-                      for an occupied port. The selected port status and equipment will be updated
-                      when you save. For other statuses, leave the name blank to clear its
-                      equipment.
+                      Select an active equipment available for the selected GCO.
                     </p>
                   </section>
                   <section class="panel summary">
@@ -775,7 +773,7 @@
         </div>
         <div>
           <dt>New equipment</dt>
-          <dd>{{ pending.body.equipmentName || 'No equipment' }}</dd>
+          <dd>{{ selectedEquipmentName(pending.body.equipmentId) }}</dd>
         </div>
       </dl>
     }
