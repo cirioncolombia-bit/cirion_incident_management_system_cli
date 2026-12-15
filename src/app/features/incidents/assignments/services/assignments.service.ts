@@ -92,7 +92,11 @@ export interface AssignmentWrite {
   deliveryId: number;
   portId: number;
   statusId: number;
-  equipmentName: string | null;
+  equipmentId: number | null;
+  cityId: number;
+  nodeId: number;
+  gcoId: number;
+  fiberTrayId: number;
   portVersion: string;
   rowVersion?: string;
 }
@@ -134,13 +138,20 @@ export class AssignmentsService {
     }
     return params;
   }
-  inventoryOptions(resource: string, filters: Partial<AssignmentInventoryWrite>, page = 1, search = '') {
-    return this.http.get<{ data: Option[] }>(`${this.base}/inventory-options/${resource}`, {
-      params: this.params(filters).set('Page', page).set('PageSize', 50).set('Search', search),
-    }).pipe(map(r => r.data));
+  inventoryOptions(
+    resource: string,
+    filters: Partial<AssignmentInventoryWrite>,
+    page = 1,
+    search = '',
+  ) {
+    return this.http
+      .get<{ data: Option[] }>(`${this.base}/inventory-options/${resource}`, {
+        params: this.params(filters).set('Page', page).set('PageSize', 50).set('Search', search),
+      })
+      .pipe(map((r) => r.data));
   }
   updateInventory(id: number, body: AssignmentInventoryWrite) {
-    return this.http.put<{ data: number }>(`${this.base}/${id}`, body).pipe(map(r => r.data));
+    return this.http.put<{ data: number }>(`${this.base}/${id}`, body).pipe(map((r) => r.data));
   }
   filterOptions(resource: string, filters: AssignmentListFilters, page = 1) {
     return this.http

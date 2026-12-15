@@ -63,7 +63,7 @@ describe('Assignments API contracts', () => {
   });
   it('loads inventory choices without requiring a Delivery', () => {
     api.inventoryOptions('Nodes', { cityId: 1, deliveryId: null }, 2, 'North').subscribe();
-    const r = http.expectOne(req => req.url === `${base}/inventory-options/Nodes`);
+    const r = http.expectOne((req) => req.url === `${base}/inventory-options/Nodes`);
     expect(r.request.params.get('CityId')).toBe('1');
     expect(r.request.params.has('DeliveryId')).toBe(false);
     expect(r.request.params.get('Page')).toBe('2');
@@ -79,7 +79,7 @@ describe('Assignments API contracts', () => {
     expect(r.request.body).not.toHaveProperty('portId');
     r.flush({ data: 42 });
   });
-  it('looks up Delivery using its ID' , () => {
+  it('looks up Delivery using its ID', () => {
     api.delivery(128).subscribe();
     http.expectOne(`${base}/deliveries/128`).flush({ data: {} });
   });
@@ -110,7 +110,11 @@ describe('Assignments API contracts', () => {
       deliveryId: 128,
       portId: 10,
       statusId: 5,
-      equipmentName: null,
+      equipmentId: null,
+      cityId: 1,
+      nodeId: 2,
+      gcoId: 3,
+      fiberTrayId: 4,
       portVersion: 'port-version',
       rowVersion: 'assignment-version',
     };
